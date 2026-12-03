@@ -36,6 +36,17 @@ python3 app.py                      # then open http://localhost:8765
 
 Under WSL, open `http://localhost:8765` in a Windows browser (Edge or Chrome).
 
+### Desktop icon (Windows)
+
+```bash
+launcher/install-windows-shortcut.sh
+```
+
+This puts a **Photo Organizer** icon on your Windows desktop. Double-click it to start the organizer in the
+background (no console window) and open it in your browser. If it is already running, the icon just opens the
+browser. The organizer keeps running until you shut down Windows or run `wsl --shutdown`; its messages go to
+`data/server.log`. Run the script again if you move the project folder.
+
 On first run, the app watches `C:\Users\<you>\Pictures` and, if there is one, `C:\Users\<you>\OneDrive\Pictures`.
 To add or remove folders, use **Folder Manager…**. Windows paths such as `D:\Photos` are accepted.
 
@@ -177,7 +188,9 @@ file being kept swaps the choice, so the other one is kept instead.
 | `video.py` | Optional ffmpeg jobs: convert videos for playback, save rotated/cropped video copies |
 | `tidy.py` | Year check (date evidence, confidence, moving files, folder guesses, moves and renames) and duplicate finding (content hash, difference hash, holding folder) |
 | `junk.py` | Junk finder: zero-shot CLIP categories plus file clues, keep / book-art marks |
+| `portraits.py` | Portraits switch: face count and size plus zero-shot CLIP portrait-vs-snapshot descriptions (`PORTRAIT`, `SNAPSHOT`, `MIN_PROB` at the top) |
 | `static/` | Single-page UI (vanilla JS, no build step) |
+| `launcher/` | Windows desktop shortcut: `start.sh` (start if needed, open browser), icon and shortcut installer |
 
 `data/` holds the database plus thumbnail and face-crop caches. Deleting it resets the app. You will lose
 names and edits, but not your photos.
@@ -188,7 +201,6 @@ names and edits, but not your photos.
   It does not recognize people by itself: it finds them only through the names in People, so it only finds photos where their face has been named. It cannot read places, and dates only work as "oldest"/"newest".
 - Name searches work even without the image model files. The descriptive words are then ignored, and the header says so.
 - The first face scan of a large library takes a while (about 0.3–0.5 s per photo and 0.8 s per video over `/mnt/c`). The folder you have open is scanned first.
-| `portraits.py` | Portraits switch: face count and size plus zero-shot CLIP portrait-vs-snapshot descriptions (`PORTRAIT`, `SNAPSHOT`, `MIN_PROB` at the top) |
 - In a video, a face's box shows only while the video is paused on the frame where the face was found. Click the face in the side panel to jump there.
   Someone who appears only in the middle of a clip won't be found.
 - Videos play in the viewer with their own control bar (Space plays and pauses, and a click on the picture does the same). The bar stays upright when you rotate a video.
