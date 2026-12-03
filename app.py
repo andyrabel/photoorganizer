@@ -13,6 +13,7 @@ from flask import Flask, abort, jsonify, request, send_file
 
 import junk
 import library as lib
+import portraits
 import tidy
 import video
 from library import FACE_THUMBS, THUMBS, db, root_of, state
@@ -207,6 +208,18 @@ def date_key(m):
     """Sort key for oldest first: photos without a (believable) date go last."""
     t = m["taken"]
     return (t is None, t or 0, m["name"].lower())
+
+
+@app.get("/api/portraits")
+def api_portraits():
+    """Ids of photos that look like formal portraits, for the Portraits switch under the thumbnails."""
+    import semantic
+    found, use_clip = portraits.scores()
+    out = {"ids": list(found), "full": use_clip}
+    if use_clip:
+        p = semantic.progress()
+        out["analyzing"] = p["done"] < p["total"]
+    return jsonify(out)
 
 
 @app.get("/api/search")

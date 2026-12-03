@@ -19,7 +19,7 @@ Legend: ✅ done · 🟡 partial · ⬜ not started
 | Captions and folder descriptions | "Add a description" under a folder title; per-photo captions (stored in IPTC for JPEGs) | ⬜ |
 | Tags (keywords) | Free-text tags, Quick Tags buttons, tag search | ⬜ |
 | Search box | Instant search over filenames, captions, tags, people, folder names and camera info | 🟡 filename filter, plus the ✦ box: people by name (`@Name`, several at once, "and"/"or"), oldest/newest, and a description |
-| Filters bar | Show only starred / video / faces / geotagged items, plus a minimum-date slider | ⬜ |
+| Filters bar | Show only starred / video / faces / geotagged items, plus a minimum-date slider | 🟡 Photos / Videos switch and a Portraits switch (formal portraits, from faces + CLIP); no starred / geotagged / date filters yet |
 | Timeline view | Browse all folders chronologically with a date scrubber | ⬜ |
 | Hide folders / hide photos | Remove items from view without deleting them | ⬜ |
 | Move / rename / delete files | File operations from inside the app, with the Recycle Bin | ⬜ |

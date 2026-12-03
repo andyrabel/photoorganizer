@@ -231,6 +231,8 @@ dialog h3 { margin-top: 0; }
 .seg button { border-radius: 0; padding: 1px 10px; font-size: 12px; margin-left: -1px; }
 .seg button:first-child { border-radius: 4px 0 0 4px; margin-left: 0; }
 .seg button:last-child { border-radius: 0 4px 4px 0; }
+#portraitBtn { padding: 1px 10px; font-size: 12px; }
+#portraitBtn.on { background: var(--accent); border-color: #36659f; color: #fff; }
 .seg button.on { background: var(--accent); border-color: #36659f; color: #fff; position: relative; }
 
 /* ---------- tidy-up tools (year check, duplicates) ---------- */

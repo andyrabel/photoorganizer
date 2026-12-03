@@ -42,6 +42,9 @@ function fmtDate(ts, opts = { month: 'short', day: 'numeric', year: 'numeric' })
 const S = {
   mode: null,         // 'folder' | 'person' | 'unknown' | 'search' | 'years' | 'dupes' | 'junk'
   kind: 'all',        // show 'all', only 'image' (photos) or only 'video'
+  portraits: false,   // Portraits switch: only photos that look like formal portraits
+  portraitIds: null,  // Set of their media ids, from /api/portraits
+  portraitInfo: null, // {full: picture analysis available (else faces only), analyzing: not every photo analyzed yet}
   folder: null, personId: null, clusterId: null, query: '',
   searchIndex: null,  // {enabled, done, total} for describe-a-photo search
   items: [], shown: [],
@@ -402,11 +405,13 @@ function setHeader(html) { $('#libHeader').innerHTML = html; }
 
 function setItems(items) {
   S.items = items;
+  if (S.portraits) loadPortraits();  // the list grows as scanning goes on, so refresh it for each new view
   applyFilter();
 }
 function applyFilter() {
   const q = filterQuery();
-  const items = S.kind === 'all' ? S.items : S.items.filter(m => m.kind === S.kind);
+  let items = S.kind === 'all' ? S.items : S.items.filter(m => m.kind === S.kind);
+  if (S.portraits) items = S.portraitIds ? items.filter(m => S.portraitIds.has(m.id)) : [];
   if (!q) { S.shown = items; renderGrid(); return; }
   const byPath = new Map(S.folders.map(f => [f.path, f]));
   const folderHit = new Map();  // folder path -> does its name match?
@@ -433,6 +438,23 @@ function setKind(k) {
   else if (S.mode === 'dupes') renderDupes();
   else if (S.mode === 'junk') renderJunk();
 }
+// Portraits switch: only formal portraits (studio, school, graduation, wedding...), in any view with thumbnails
+async function loadPortraits() {
+  const d = await api('/api/portraits').catch(fail);
+  if (!d) return;
+  S.portraitIds = new Set(d.ids); S.portraitInfo = d;
+  $('#portraitBtn').title = d.full ? PORTRAIT_TIP : 'Show only close-ups of one or two people. ' +
+    'Telling formal portraits from snapshots needs the describe-a-photo model files (see README.md).';
+  if (S.portraits && GRID_MODES.includes(S.mode)) applyFilter();
+}
+const PORTRAIT_TIP = $('#portraitBtn').title;
+function setPortraits(on) {
+  S.portraits = on;
+  $('#portraitBtn').classList.toggle('on', on);
+  if (on) loadPortraits();
+  if (GRID_MODES.includes(S.mode)) applyFilter();
+}
+$('#portraitBtn').addEventListener('click', () => setPortraits(!S.portraits));
 $('#kindSeg').addEventListener('click', e => { const b = e.target.closest('button'); if (b) setKind(b.dataset.k); });
 
 function renderGrid() {
@@ -462,13 +484,17 @@ function renderGrid() {
   const empty = $('#empty');
   empty.hidden = !!S.shown.length || !S.mode;
   empty.textContent = S.items.length ? (S.kind !== 'all' && !S.items.some(m => m.kind === S.kind)
-      ? `No ${KIND_WORD[S.kind]} here. Showing ${KIND_WORD[S.kind]} only: choose All at the bottom to see everything.` : 'Nothing matches the filter.') :
+      ? `No ${KIND_WORD[S.kind]} here. Showing ${KIND_WORD[S.kind]} only: choose All at the bottom to see everything.` :
+      S.portraits && !S.portraitIds ? 'Finding portraits…' :
+      S.portraits && !S.items.some(m => S.portraitIds.has(m.id))
+      ? 'No portraits here. Showing portraits only: click Portraits at the bottom again to see everything.' : 'Nothing matches the filter.') :
     S.mode === 'search' && S.searchDone ? 'No photos match that search. Try different words.' : 'Loading…';
   const vids = S.shown.filter(m => m.kind === 'video').length;
   const hidden = S.items.length - S.shown.length;
   const photos = S.shown.length - vids;
   $('#libInfo').textContent = S.shown.length ? [photos && plural(photos, 'photo'), vids && plural(vids, 'video')].filter(Boolean).join(', ') +
-    (hidden ? ` (${hidden} hidden)` : '') : '';
+    (hidden ? ` (${hidden} hidden)` : '') +
+    (S.portraits && S.portraitInfo && S.portraitInfo.analyzing ? ' · still analyzing your library, so more portraits may appear later' : '') : '';
 }
 
 $('#grid').addEventListener('click', e => {
