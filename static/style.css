@@ -335,3 +335,13 @@ button.danger-btn:not(:disabled):hover { border-color: var(--bad); background: l
 .menu button b { display: block; font-weight: 500; }
 .menu button small { display: block; color: var(--muted); font-size: 12px; word-break: break-all; }
 .menu hr { border: 0; border-top: 1px solid #e3e3e3; margin: 4px 0; }
+
+/* People groups (Family, Church, Other…) */
+.pgroup { border-radius: 4px; }
+.pgroup.drop { background: #dbe8f8; outline: 2px dashed var(--accent); outline-offset: -2px; }
+.pgroup .year .gacts { order: 3; display: none; gap: 2px; }
+.pgroup .year:hover .gacts { display: flex; }
+.pgroup .gacts button { font-size: 11px; padding: 0 5px; }
+.pgroup .item.person[draggable] { cursor: grab; }
+.gtip { font-size: 11px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.pgroup-pick { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; }

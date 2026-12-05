@@ -48,7 +48,7 @@ const S = {
   folder: null, personId: null, clusterId: null, query: '',
   searchIndex: null,  // {enabled, done, total} for describe-a-photo search
   items: [], shown: [],
-  folders: [], roots: [], people: [], clusters: [],
+  folders: [], roots: [], people: [], groups: [], clusters: [],
   lastTotal: -1,
   ffmpeg: false,      // server can convert videos / save edited videos
 };
@@ -172,7 +172,7 @@ $('#folderList').addEventListener('click', e => {
 
 async function loadPeople() {
   const d = await api('/api/people');
-  S.people = d.people;
+  S.people = d.people; S.groups = d.groups;
   $('#peopleNames').innerHTML = S.people.map(p => `<option value="${esc(p.name)}">`).join('');
   renderPeople();
 }
@@ -182,14 +182,27 @@ async function loadClusters() {
 }
 const personById = id => S.people.find(p => p.id === id);
 
+// People are filed in groups (Family, Church, Other…), shown like folders; drag a person onto a group to move them.
 function renderPeople() {
   const el = $('#peopleList');
   $('#peopleCount').textContent = `(${S.people.length})`;
+  const shut = new Set(store.get('shutGroups', []).map(String));
   let html = '';
-  for (const p of S.people) {
-    html += `<div class="item person${S.mode === 'person' && S.personId === p.id ? ' sel' : ''}" data-person="${p.id}">
-      ${p.cover ? `<img class="avatar" loading="lazy" src="${faceUrl(p.cover)}">` : '<span class="avatar"></span>'}
-      <span class="label">${esc(p.name)}</span><span class="n">(${p.n})</span></div>`;
+  if (S.people.length || S.groups.length)
+    html += `<div class="ytools"><button data-gnew title="Add a group to sort people into">New group…</button>
+      <span class="muted gtip">Drag a person onto a group to move them</span></div>`;
+  for (const g of S.groups) {
+    const members = S.people.filter(p => p.group_id === g.id), isOpen = !shut.has(String(g.id));
+    html += `<div class="pgroup" data-group="${g.id}">
+      <div class="year${isOpen ? '' : ' shut'}" title="${isOpen ? 'Collapse' : 'Expand'} ${esc(g.name)}${g.is_default ? ' (new people are added here)' : ''}"><span class="ytri"></span>${esc(g.name)}
+        <span class="n">${plural(members.length, 'person', 'people')}</span>
+        <span class="gacts"><button data-gact="rename" title="Rename this group">Rename</button>${g.is_default ? '' : '<button data-gact="delete" title="Delete this group (its people move to the group new people are added to)">Delete</button>'}</span></div>`;
+    if (isOpen) for (const p of members) {
+      html += `<div class="item person${S.mode === 'person' && S.personId === p.id ? ' sel' : ''}" data-person="${p.id}" draggable="true">
+        ${p.cover ? `<img class="avatar" loading="lazy" draggable="false" src="${faceUrl(p.cover)}">` : '<span class="avatar"></span>'}
+        <span class="label">${esc(p.name)}</span><span class="n">(${p.n})</span></div>`;
+    }
+    html += '</div>';
   }
   if (S.clusters.length) {
     html += '<div class="subhead">Unnamed — click to name</div>';
@@ -197,15 +210,77 @@ function renderPeople() {
       html += `<div class="item person unknown${S.mode === 'unknown' && S.clusterId === c.id ? ' sel' : ''}" data-cluster="${c.id}">
         <img class="avatar" loading="lazy" src="${faceUrl(c.faces[0])}"><span class="label">&lt;Unknown Person&gt;</span><span class="n">(${c.count})</span></div>`;
   }
-  if (!html) html = '<div class="hint">No faces found yet. Faces are detected in the background — open a folder to scan it first. Name a face in the viewer to start a person.</div>';
+  if (!S.people.length && !S.clusters.length) html += '<div class="hint">No faces found yet. Faces are detected in the background — open a folder to scan it first. Name a face in the viewer to start a person.</div>';
   el.innerHTML = html;
 }
 
-$('#peopleList').addEventListener('click', e => {
+async function movePerson(pid, gid) {
+  const p = personById(pid), g = S.groups.find(x => x.id === gid);
+  if (!p || !g || p.group_id === gid) return;
+  if (!await api(`/api/people/${pid}`, { method: 'PATCH', body: { group_id: gid } }).catch(fail)) return;
+  await loadPeople().catch(fail);
+  toast(`Moved ${p.name} to ${g.name}`);
+  if (S.mode === 'person' && S.personId === pid && $('#pGroup')) $('#pGroup').value = gid;
+}
+
+async function groupAction(gid, act) {
+  const g = S.groups.find(x => x.id === gid); if (!g) return;
+  if (act === 'rename') {
+    const name = prompt('Rename group:', g.name);
+    if (!name || !name.trim() || name.trim() === g.name) return;
+    if (!await api(`/api/people-groups/${gid}`, { method: 'PATCH', body: { name: name.trim() } }).catch(fail)) return;
+  } else if (act === 'delete') {
+    const n = S.people.filter(p => p.group_id === gid).length;
+    const to = (S.groups.find(x => x.is_default) || {}).name || 'Other';
+    if (!confirm(`Delete the group "${g.name}"?${n ? ` The ${plural(n, 'person', 'people')} in it will move to "${to}".` : ''} No photos or names are removed.`)) return;
+    if (!await api(`/api/people-groups/${gid}`, { method: 'DELETE' }).catch(fail)) return;
+  }
+  await loadPeople().catch(fail);
+  if (S.mode === 'person') openPerson(S.personId, true);
+}
+
+$('#peopleList').addEventListener('click', async e => {
+  if (e.target.closest('[data-gnew]')) {
+    const name = prompt('Name of the new group (for example Work, School, Neighbours):');
+    if (!name || !name.trim()) return;
+    if (await post('/api/people-groups', { name: name.trim() }).catch(fail)) await loadPeople().catch(fail);
+    return;
+  }
+  const act = e.target.closest('[data-gact]');
+  if (act) { groupAction(+act.closest('.pgroup').dataset.group, act.dataset.gact); return; }
+  const head = e.target.closest('.pgroup > .year');
+  if (head) {
+    const gid = head.parentElement.dataset.group, sh = new Set(store.get('shutGroups', []).map(String));
+    if (head.classList.contains('shut')) sh.delete(gid); else sh.add(gid);
+    store.set('shutGroups', [...sh]); renderPeople(); return;
+  }
   const it = e.target.closest('.item'); if (!it) return;
   if (it.dataset.person) openPerson(+it.dataset.person);
   else openCluster(+it.dataset.cluster);
 });
+$('#peopleList').addEventListener('dragstart', e => {
+  const it = e.target.closest('.item[data-person]'); if (!it) return;
+  e.dataTransfer.setData('text/x-person', it.dataset.person);
+  e.dataTransfer.effectAllowed = 'move';
+});
+$('#peopleList').addEventListener('dragover', e => {
+  const g = e.target.closest('.pgroup');
+  if (!g || !e.dataTransfer.types.includes('text/x-person')) return;
+  e.preventDefault(); e.dataTransfer.dropEffect = 'move';
+  document.querySelectorAll('.pgroup.drop').forEach(x => x !== g && x.classList.remove('drop'));
+  g.classList.add('drop');
+});
+$('#peopleList').addEventListener('dragleave', e => {
+  const g = e.target.closest('.pgroup');
+  if (g && !g.contains(e.relatedTarget)) g.classList.remove('drop');
+});
+$('#peopleList').addEventListener('drop', e => {
+  const g = e.target.closest('.pgroup'); if (!g) return;
+  e.preventDefault(); g.classList.remove('drop');
+  const pid = +e.dataTransfer.getData('text/x-person');
+  if (pid) movePerson(pid, +g.dataset.group);
+});
+$('#peopleList').addEventListener('dragend', () => document.querySelectorAll('.pgroup.drop').forEach(x => x.classList.remove('drop')));
 
 let peopleRefreshTimer;
 function refreshPeopleSoon(withClusters = true) {
@@ -248,7 +323,10 @@ async function openPerson(pid, keepScroll = false) {
   if (!p) return;
   setHeader(`${p.cover ? `<img class="avatar" src="${faceUrl(p.cover)}">` : ''}
     <div><div class="titlerow"><h2>${esc(p.name)}</h2><span class="companions" id="pCompanions"></span></div><div class="sub">${p.n} photo${p.n === 1 ? '' : 's'}</div></div>
-    <div class="actions"><button id="pRename">Rename…</button><button id="pDelete">Delete person</button></div>`);
+    <div class="actions"><label class="pgroup-pick" title="Which group under People this person is filed in">Group
+      <select id="pGroup">${S.groups.map(g => `<option value="${g.id}"${g.id === p.group_id ? ' selected' : ''}>${esc(g.name)}</option>`).join('')}</select></label>
+      <button id="pRename">Rename…</button><button id="pDelete">Delete person</button></div>`);
+  $('#pGroup').onchange = e => movePerson(pid, +e.target.value);
   $('#pRename').onclick = async () => {
     const name = prompt('Rename person (use an existing name to merge):', p.name);
     if (!name || name.trim() === p.name) return;

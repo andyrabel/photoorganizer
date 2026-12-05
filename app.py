@@ -494,7 +494,8 @@ def person_by_name(name):
     row = conn.execute("SELECT id FROM people WHERE name=?", (name,)).fetchone()
     if row:
         return row["id"]
-    return conn.execute("INSERT INTO people(name, created) VALUES(?,?)", (name, time.time())).lastrowid
+    return conn.execute("INSERT INTO people(name, created, group_id) VALUES(?,?,?)",
+                        (name, time.time(), lib.default_group())).lastrowid
 
 
 def assign_face(fid, pid):
@@ -592,12 +593,59 @@ def api_face_thumb(fid):
 
 @app.get("/api/people")
 def api_people():
-    rows = db().execute("""SELECT p.id, p.name,
+    conn = db()
+    fallback = lib.default_group()
+    groups = conn.execute("SELECT id, name, is_default FROM people_groups ORDER BY pos, id").fetchall()
+    rows = conn.execute("""SELECT p.id, p.name,
              COALESCE(p.cover_face, MIN(f.id)) cover,
-             COUNT(DISTINCT f.media_id) n
+             COUNT(DISTINCT f.media_id) n,
+             COALESCE(g.id, ?) group_id
            FROM people p LEFT JOIN faces f ON f.person_id=p.id AND f.ignored=0
-           GROUP BY p.id ORDER BY p.name COLLATE NOCASE""").fetchall()
-    return jsonify(people=[dict(r) for r in rows])
+           LEFT JOIN people_groups g ON g.id=p.group_id
+           GROUP BY p.id ORDER BY p.name COLLATE NOCASE""", (fallback,)).fetchall()
+    return jsonify(people=[dict(r) for r in rows], groups=[dict(g) for g in groups])
+
+
+def _group_name(body):
+    name = (body.get("name") or "").strip()
+    if not name:
+        abort(400)
+    return name
+
+
+@app.post("/api/people-groups")
+def api_add_group():
+    conn = db()
+    name = _group_name(request.json)
+    if conn.execute("SELECT 1 FROM people_groups WHERE name=?", (name,)).fetchone():
+        return jsonify(error=f'There is already a group called "{name}".'), 409
+    pos = conn.execute("SELECT COALESCE(MAX(pos), 0) + 1 FROM people_groups").fetchone()[0]
+    gid = conn.execute("INSERT INTO people_groups(name, pos) VALUES(?,?)", (name, pos)).lastrowid
+    return jsonify(ok=True, id=gid)
+
+
+@app.patch("/api/people-groups/<int:gid>")
+def api_rename_group(gid):
+    conn = db()
+    name = _group_name(request.json)
+    if conn.execute("SELECT 1 FROM people_groups WHERE name=? AND id!=?", (name, gid)).fetchone():
+        return jsonify(error=f'There is already a group called "{name}".'), 409
+    conn.execute("UPDATE people_groups SET name=? WHERE id=?", (name, gid))
+    return jsonify(ok=True)
+
+
+@app.delete("/api/people-groups/<int:gid>")
+def api_delete_group(gid):
+    """Removes the group only; its people move to the default group."""
+    conn = db()
+    fallback = lib.default_group()
+    if gid == fallback:
+        return jsonify(error="New people are added to this group, so it can't be deleted."), 409
+    conn.execute("BEGIN")
+    conn.execute("UPDATE people SET group_id=? WHERE group_id=?", (fallback, gid))
+    conn.execute("DELETE FROM people_groups WHERE id=?", (gid,))
+    conn.execute("COMMIT")
+    return jsonify(ok=True)
 
 
 @app.patch("/api/people/<int:pid>")
@@ -615,7 +663,13 @@ def api_rename_person(pid):
         conn.execute("UPDATE people SET name=? WHERE id=?", (name, pid))
     if "cover_face" in body:
         conn.execute("UPDATE people SET cover_face=? WHERE id=?", (int(body["cover_face"]), pid))
-    bump_assign()
+    if "group_id" in body:
+        gid = int(body["group_id"])
+        if not conn.execute("SELECT 1 FROM people_groups WHERE id=?", (gid,)).fetchone():
+            return jsonify(error="That group no longer exists."), 404
+        conn.execute("UPDATE people SET group_id=? WHERE id=?", (gid, pid))
+    if "name" in body or "cover_face" in body:
+        bump_assign()
     return jsonify(ok=True, person_id=pid)
 
 

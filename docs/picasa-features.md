@@ -40,6 +40,7 @@ Legend: ✅ done · 🟡 partial · ⬜ not started
 | Manually add a face | Draw a box where detection missed someone | ✅ "Tag a person" |
 | Ignore a face | Hide faces you don't care about (strangers, posters) | ✅ |
 | Who appears with whom | People who are often photographed together | ✅ "Often with" next to the name on a person's page (top five, clickable) |
+| Group people | Sort named people into sub-folders | ✅ groups under People (Family, Church, Other to start; new people go to Other); drag a person onto a group or pick one on their page; add, rename, delete groups |
 | Merge / rename / delete a person | Renaming onto an existing name merges the two | ✅ |
 | Choose a person's thumbnail | "Set as thumbnail" | 🟡 the API supports `cover_face`; no UI yet |
 | People as contacts | Link a person to Google Contacts or an email address | ⬜ |

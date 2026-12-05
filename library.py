@@ -42,11 +42,17 @@ CREATE TABLE IF NOT EXISTS media(
   sha TEXT);                             -- content hash, computed only for files that share a size
 CREATE INDEX IF NOT EXISTS media_folder ON media(folder);
 CREATE INDEX IF NOT EXISTS media_scanned ON media(scanned);
+CREATE TABLE IF NOT EXISTS people_groups(  -- sub-folders under People (Family, Church, ...)
+  id INTEGER PRIMARY KEY,
+  name TEXT UNIQUE NOT NULL COLLATE NOCASE,
+  pos INTEGER NOT NULL DEFAULT 0,          -- display order
+  is_default INTEGER NOT NULL DEFAULT 0);  -- new people go here; it can't be deleted
 CREATE TABLE IF NOT EXISTS people(
   id INTEGER PRIMARY KEY,
   name TEXT UNIQUE NOT NULL COLLATE NOCASE,
   cover_face INTEGER,
-  created REAL);
+  created REAL,
+  group_id INTEGER);                       -- people_groups.id; NULL means the default group
 CREATE TABLE IF NOT EXISTS faces(
   id INTEGER PRIMARY KEY,
   media_id INTEGER NOT NULL REFERENCES media(id) ON DELETE CASCADE,
@@ -107,12 +113,26 @@ def init():
     if "meta_src" not in cols:
         # where each date came from is new: read the headers again (only when a tool needs them)
         conn.execute("UPDATE media SET meta_read=0 WHERE kind='image' AND meta_date IS NOT NULL")
+    if "group_id" not in {r["name"] for r in conn.execute("PRAGMA table_info(people)")}:
+        conn.execute("ALTER TABLE people ADD COLUMN group_id INTEGER")
+    if not conn.execute("SELECT 1 FROM people_groups").fetchone():
+        conn.executemany("INSERT INTO people_groups(name, pos, is_default) VALUES(?,?,?)",
+                         (("Family", 1, 0), ("Church", 2, 0), ("Other", 3, 1)))
     if "reason" not in {r["name"] for r in conn.execute("PRAGMA table_info(removed)")}:
         conn.execute("ALTER TABLE removed ADD COLUMN reason TEXT NOT NULL DEFAULT 'duplicate'")
     if "meta_date" not in cols:
         # a scanned file whose date differs from its modified time got that date from its metadata;
         # the rest have their metadata re-read (headers only) when the year check needs it
         conn.execute("UPDATE media SET meta_date=taken, meta_read=1 WHERE scanned=1 AND ABS(taken - mtime) > 1")
+
+
+def default_group():
+    """The People group new people are added to ("Other" unless renamed)."""
+    conn = db()
+    row = conn.execute("SELECT id FROM people_groups ORDER BY is_default DESC, pos, id LIMIT 1").fetchone()
+    if row is None:
+        return conn.execute("INSERT INTO people_groups(name, pos, is_default) VALUES('Other', 1, 1)").lastrowid
+    return row["id"]
 
 
 # ---------------------------------------------------------------- config / roots

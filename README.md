@@ -3,6 +3,7 @@
 A Picasa-style photo and video organizer that runs locally and is used in your web browser.
 
 - **Left pane:** **People** (named people, plus `<Unknown Person>` groups of similar faces) and **Folders** (grouped by year, with counts).
+  - **People groups:** named people are sorted into groups, like folders: **Family**, **Church** and **Other** to start with. Anyone newly named goes into **Other**. To move someone, drag them onto another group, or open them and pick a group from **Group** at the top of their page. **New group…** adds a group; point at a group's heading to **Rename** or **Delete** it (deleting a group only moves its people to **Other**; no names or photos are lost). **Other** can be renamed but not deleted. Click a group's heading to fold it away.
 - **Right pane:** thumbnail library, and a photo/video viewer with zoom, pan, rotate and crop.
 - **Describe-a-photo search:** type what you remember ("kids opening presents", "sunset at the beach") in the ✦ box. An AI image model ranks your photos and video frames by how well they match. It runs on your computer, so nothing is uploaded.
   - **People in a search:** use names from People to look only at their photos: "Tze at the beach", or "Tze and Sam" for photos with both of them ("Tze or Sam" for photos with either). Put `@` in front of a name to make sure it's read as a person, for example when the name is also an ordinary word (`@Rose in the garden`); use `@"Mary Ann"` for a name with a space in it. A name after `@` that isn't in People is reported as an error rather than ignored.
